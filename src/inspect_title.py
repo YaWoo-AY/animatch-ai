@@ -8,18 +8,15 @@ The title must match exactly as stored (capitals and punctuation included). If i
 the script lists titles that contain your text.
 """
 import argparse
-import sys
 
 import chromadb
 
 from build_index import CHROMA_DIR, MODELS, VARIANTS, collection_name
+from common import utf8_stdout
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")  # titles contain accents and symbols
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("title")
     ap.add_argument("--model", choices=list(MODELS), default="bge")

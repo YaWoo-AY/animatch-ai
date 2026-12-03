@@ -18,6 +18,8 @@ from pathlib import Path
 
 import requests
 
+from common import retry_after
+
 URL = "https://graphql.anilist.co"
 RAW_PATH = Path("data/raw_anime.jsonl")      # one raw AniList record per line
 STATE_PATH = Path("data/crawl_state.json")   # remembers the last finished page
@@ -59,7 +61,7 @@ def fetch_page(page: int, max_retries: int = 5) -> dict:
         try:
             r = requests.post(URL, json={"query": QUERY, "variables": {"page": page}}, timeout=30)
             if r.status_code == 429:
-                wait = int(r.headers.get("Retry-After", 2 ** attempt * 5))
+                wait = retry_after(r, 2 ** attempt * 5)
                 print(f"  rate limited, waiting {wait}s")
                 time.sleep(wait)
                 continue

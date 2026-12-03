@@ -12,7 +12,6 @@ DECISIONS.md.
 """
 import argparse
 import json
-import math
 import sys
 import time
 from pathlib import Path
@@ -21,14 +20,11 @@ import numpy as np
 
 import parsers
 import taste
-from scoring import (Catalog, centered, dense_matrix, genre_matrix, head_franchises,  # noqa: F401
-                     make_scorer, matrix_loader, parse_method, zscore)
+from scoring import Catalog, head_franchises, make_scorer, matrix_loader
+from common import utf8_stdout
 
 USERS_DIR = Path("data/eval_users")
 RESULTS_DIR = Path("results")
-
-
-# ---------------------------------------------------------------- catalog
 
 
 # ---------------------------------------------------------------- users
@@ -63,8 +59,7 @@ def pick_held_out(user, per_user, seed, allowed=None):
     return sorted(rng.choice(liked, size=per_user, replace=False).tolist())
 
 
-# ---------------------------------------------------------------- methods
-
+# ---------------------------------------------------------------- ranking
 
 def rank_of(scores, held_pos, candidate_mask):
     """1-based rank of one franchise among the candidates. Ties are broken by franchise position,
@@ -84,6 +79,7 @@ def evaluate(users, catalog, scorers, per_user=20, seed=0, log=print, tail=0):
     fallbacks = {m: 0 for m in scorers}
     head = head_franchises(catalog, tail)
     allowed = None if not head else set(catalog.franchise_ids.tolist()) - head
+    head_pos = [catalog.franchise_pos[f] for f in head]
     for u in users:
         held = pick_held_out(u, per_user, seed, allowed)
         if not held:
@@ -92,7 +88,9 @@ def evaluate(users, catalog, scorers, per_user=20, seed=0, log=print, tail=0):
         for fid in held:
             visible = [e for e in u.matched if e["franchise_id"] != fid]
             seen = taste.seen_franchises(visible)
-            mask = ~np.isin(catalog.franchise_ids, list(seen | head))
+            mask = np.ones(catalog.n_franchises, dtype=bool)
+            mask[[catalog.franchise_pos[f] for f in seen]] = False
+            mask[head_pos] = False
             held_pos = catalog.franchise_pos[fid]
             for m, scorer in scorers.items():
                 rng = np.random.default_rng([seed, int(u.id[1:]), int(fid)])
@@ -159,10 +157,7 @@ def print_table(summary, ks=(10, 50)):
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("--methods", nargs="+", default=["random", "popularity", "genre", "minilm"])
     ap.add_argument("--per-user", type=int, default=20, help="hidden franchises per user (caps heavy users)")

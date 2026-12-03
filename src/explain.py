@@ -13,13 +13,14 @@ Configuration (environment or .env): LLM_API_KEY, and optionally LLM_BASE_URL (d
 OpenAI-compatible endpoint) and LLM_MODEL.
 """
 import json
-import os
 import re
 import time
 from collections import Counter
 from pathlib import Path
 
 import requests
+
+from common import env_value, retry_after
 
 DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_MODEL = "openai/gpt-oss-120b"
@@ -43,26 +44,17 @@ class LLMError(Exception):
 
 # ---------------------------------------------------------------- configuration
 
-def _env(name, env_path=".env"):
-    value = os.environ.get(name, "").strip()
-    if not value and Path(env_path).exists():
-        for line in Path(env_path).read_text(encoding="utf-8").splitlines():
-            if line.strip().startswith(f"{name}="):
-                value = line.split("=", 1)[1].strip().strip('"').strip("'")
-    return value
-
-
 def get_llm_config():
     """{'api_key', 'base_url', 'model'} or None when no key is set."""
-    key = _env("LLM_API_KEY")
+    key = env_value("LLM_API_KEY")
     if not key:
         return None
-    model = _env("LLM_MODEL") or DEFAULT_MODEL
+    model = env_value("LLM_MODEL") or DEFAULT_MODEL
     # gpt-oss models think before answering and the thinking shares the reply's token budget, so a
     # short structured answer can be cut off. Low effort keeps the thinking short. Other models and
     # providers may reject the setting, so it is only sent when it applies or is asked for.
-    effort = _env("LLM_REASONING_EFFORT") or ("low" if model.startswith("openai/gpt-oss") else "")
-    return {"api_key": key, "base_url": _env("LLM_BASE_URL") or DEFAULT_BASE_URL, "model": model,
+    effort = env_value("LLM_REASONING_EFFORT") or ("low" if model.startswith("openai/gpt-oss") else "")
+    return {"api_key": key, "base_url": env_value("LLM_BASE_URL") or DEFAULT_BASE_URL, "model": model,
             "reasoning_effort": effort}
 
 
@@ -223,13 +215,6 @@ def build_messages(items):
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
 
 
-def _retry_after(response):
-    try:
-        return float(getattr(response, "headers", {}).get("retry-after"))
-    except (TypeError, ValueError):
-        return None
-
-
 def call_llm(messages, config, timeout=40, max_wait=20):
     """One chat-completion call. On a rate limit, waits once if the provider says it is short."""
     for attempt in range(2):
@@ -241,7 +226,7 @@ def call_llm(messages, config, timeout=40, max_wait=20):
                               headers={"Authorization": f"Bearer {config['api_key']}"}, json=body)
         except requests.RequestException as e:
             raise LLMError(f"network error: {e.__class__.__name__}")
-        wait = _retry_after(r) if r.status_code == 429 else None
+        wait = retry_after(r) if r.status_code == 429 else None
         if wait is not None and attempt == 0 and wait <= max_wait:
             time.sleep(wait)
             continue

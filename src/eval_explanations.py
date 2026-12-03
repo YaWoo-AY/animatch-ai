@@ -19,6 +19,7 @@ import explain
 import parsers
 import recommend
 import scoring
+from common import utf8_stdout
 
 RUNTIME = Path("app_data")
 
@@ -41,10 +42,7 @@ def tally(batches):
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("platform", nargs="?", choices=["anilist", "mal"])
     ap.add_argument("username", nargs="?")

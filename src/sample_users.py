@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import parsers
+from common import utf8_stdout
 
 OUT_DIR = Path("data/eval_users")
 CHECKED_NAME = "_checked.json"
@@ -190,10 +191,7 @@ def probe():
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("--probe", action="store_true", help="test the AniList queries and exit")
     ap.add_argument("--report", action="store_true", help="summarize saved users and exit")

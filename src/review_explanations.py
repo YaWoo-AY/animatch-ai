@@ -21,6 +21,7 @@ import explain
 import parsers
 import recommend
 import scoring
+from common import utf8_stdout
 
 RUNTIME = Path("app_data")
 DEFAULT_CSV = Path("data/review/explanations.csv")
@@ -152,10 +153,7 @@ def cmd_summarize(args):
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     mk = sub.add_parser("make")

@@ -3,6 +3,18 @@
 A running log of what I tried, what surprised me, and what I changed.
 Newest entries go at the top. This becomes the "What failed and what I'd change" section of the README.
 
+## 2026-12-04 (Step 12): clean-up and scaling pass
+
+**What I did**
+- Timed the recommender on synthetic catalogs of 5,000, 20,000 and 100,000 titles before changing anything. At today's size it takes about 0.1 s, so nothing was slow; at 100,000 titles a repeat request took 2.8 s.
+- Found the waste: the whole title matrix was re-centered on every request, the hidden-franchise set was rebuilt with a quadratic loop, every franchise was checked against the filters when only the first few mattered, and the similarity table was built for the whole catalog at once.
+- Fixed those: centered copies are kept with the loader, the hidden set is built once, ranking stops as soon as k titles pass the filters, and the similarity step works in blocks (larger than today's index, so the current catalog is scored in one piece). A repeat request at 100,000 titles now takes 1.6 s.
+- Merged duplicates: one `.env` reader, one Retry-After parser and one UTF-8 console setup (new `src/common.py`), one cached matrix loader instead of two, and one function that builds a user's taste (the scorer and the recommender each had their own copy). Removed unused imports and the re-exports `evaluate.py` kept only for tests, which now import from `scoring`.
+
+**Checked:** on identical synthetic input the old and new code give bit-identical scores for every method tried, identical recommendation lists with every filter, and identical evaluation ranks, so published results do not change. One test caught a real mistake on the way: iterating a set made the tag-matrix columns change order between runs.
+
+**Not changed, on purpose:** vectors stay float64 (float32 would halve memory but change rounding and so the reproducibility of the results), and the tag matrix stays dense, which is fine to roughly 50,000 titles.
+
 ## 2026-11-26 (Step 11): README, explanation review kit, repo hygiene
 
 **What I did**

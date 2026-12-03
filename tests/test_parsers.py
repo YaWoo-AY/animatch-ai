@@ -1,3 +1,4 @@
+import os
 import json
 import sys
 import tempfile
@@ -194,14 +195,14 @@ def test_client_id_comes_from_env_then_dotenv_and_is_required():
     with tempfile.TemporaryDirectory() as d:
         env_file = Path(d) / ".env"
         env_file.write_text('OTHER=1\nMAL_CLIENT_ID="from-file"\n', encoding="utf-8")
-        with mock.patch.dict(parsers.os.environ, {}, clear=True):
+        with mock.patch.dict(os.environ, {}, clear=True):
             assert parsers.get_mal_client_id(env_file) == "from-file"
             try:
                 parsers.get_mal_client_id(Path(d) / "missing.env")
                 assert False
             except parsers.MissingClientId:
                 pass
-        with mock.patch.dict(parsers.os.environ, {"MAL_CLIENT_ID": "from-env"}):
+        with mock.patch.dict(os.environ, {"MAL_CLIENT_ID": "from-env"}):
             assert parsers.get_mal_client_id(env_file) == "from-env"
 
 

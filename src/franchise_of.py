@@ -10,6 +10,7 @@ relations AniList gives them, so a missing or unwanted link is easy to see.
 import json
 import sys
 from pathlib import Path
+from common import utf8_stdout
 
 INDEX_PATH = Path("data/anime.json")
 
@@ -36,10 +37,7 @@ def describe(records, text):
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    utf8_stdout()
     if len(sys.argv) < 2:
         sys.exit('Usage: python src/franchise_of.py "title text"')
     records = json.loads(INDEX_PATH.read_text(encoding="utf-8"))

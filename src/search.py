@@ -8,9 +8,9 @@ Run from the project root, after build_index.py:
     python src/search.py "time loop thriller" --variant spoilers     # search a variant collection
 """
 import argparse
-import sys
 
 from build_index import CHROMA_DIR, MODELS, VARIANTS, collection_name
+from common import utf8_stdout
 
 _models = {}  # loaded models, so --model all does not reload them
 
@@ -62,10 +62,7 @@ def show(results: list) -> None:
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")  # titles contain accents and symbols
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("query")
     ap.add_argument("--model", choices=list(MODELS) + ["all"], default="minilm")

@@ -47,14 +47,13 @@ class Catalog:
 
 def genre_matrix(records):
     """Genres + non-spoiler tags as IDF-weighted, unit-length rows (the 'plain tags' representation)."""
-    vocab = {}
-    for r in records:
-        for t in list(r["genres"]) + list(r["tags"]):
-            vocab.setdefault(t, len(vocab))
-    m = np.zeros((len(records), max(1, len(vocab))))
+    vocab, rows, cols = {}, [], []
     for i, r in enumerate(records):
-        for t in set(list(r["genres"]) + list(r["tags"])):
-            m[i, vocab[t]] = 1.0
+        for t in dict.fromkeys(list(r["genres"]) + list(r["tags"])):     # first-seen order, so columns are stable
+            rows.append(i)
+            cols.append(vocab.setdefault(t, len(vocab)))
+    m = np.zeros((len(records), max(1, len(vocab))))
+    m[rows, cols] = 1.0
     df = m.sum(axis=0)
     m *= np.log((1 + len(records)) / (1 + df)) + 1.0
     norms = np.linalg.norm(m, axis=1, keepdims=True)
@@ -101,46 +100,85 @@ def parse_method(spec):
 
 
 def title_matrix(spec, matrices):
-    """The title-by-dimension matrix a method scores with (centered when the spec asks for it)."""
+    """The title-by-dimension matrix a method scores with (centered when the spec asks for it).
+
+    Loaders from this module keep the centered copy too, so a page that scores many users does not
+    re-center the whole catalog on every request. Any plain function (name, variant) also works.
+    """
     name, variant, opts = parse_method(spec)
-    matrix = matrices(name, variant)
-    return centered(matrix) if opts.get("center") else matrix
+    if not opts.get("center"):
+        return matrices(name, variant)
+    cached = getattr(matrices, "centered", None)
+    return cached(name, variant) if cached else centered(matrices(name, variant))
+
+
+def _cached_loader(fetch):
+    """matrices(name, variant) that calls fetch(name, variant) once per key, and keeps centered copies."""
+    raw, middle = {}, {}
+
+    def matrices(name, variant):
+        if (name, variant) not in raw:
+            raw[(name, variant)] = fetch(name, variant)
+        return raw[(name, variant)]
+
+    def centered_copy(name, variant):
+        if (name, variant) not in middle:
+            middle[(name, variant)] = centered(matrices(name, variant))
+        return middle[(name, variant)]
+
+    matrices.centered = centered_copy
+    return matrices
+
+
+def _npz_vectors(catalog, path):
+    """Stored vectors for every catalog row, in catalog order, from a file written by export_runtime.py."""
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing. Run: python src/export_runtime.py")
+    z = np.load(path)
+    row = {int(i): j for j, i in enumerate(z["ids"])}
+    missing = [r["anilist_id"] for r in catalog.records if r["anilist_id"] not in row]
+    if missing:
+        raise ValueError(f"{len(missing)} titles have no vector in {path}. Run export_runtime.py again.")
+    return z["vectors"][[row[r["anilist_id"]] for r in catalog.records]].astype(float)
 
 
 def runtime_matrix_loader(catalog, directory):
     """Like matrix_loader, but the stored vectors come from `<name>_<variant>.npz` files written by
     export_runtime.py, so the deployed page needs neither ChromaDB nor an embedding model."""
-    cache = {}
-
-    def matrices(name, variant):
-        key = (name, variant)
-        if key not in cache:
-            if name == "genre":
-                cache[key] = genre_matrix(catalog.records)
-            else:
-                path = Path(directory) / f"{name}_{variant}.npz"
-                if not path.exists():
-                    raise FileNotFoundError(f"{path} is missing. Run: python src/export_runtime.py")
-                z = np.load(path)
-                row = {int(i): j for j, i in enumerate(z["ids"])}
-                missing = [r["anilist_id"] for r in catalog.records if r["anilist_id"] not in row]
-                if missing:
-                    raise ValueError(f"{len(missing)} titles have no vector in {path}. Run export_runtime.py again.")
-                cache[key] = z["vectors"][[row[r["anilist_id"]] for r in catalog.records]].astype(float)
-        return cache[key]
-    return matrices
+    def fetch(name, variant):
+        if name == "genre":
+            return genre_matrix(catalog.records)
+        return _npz_vectors(catalog, Path(directory) / f"{name}_{variant}.npz")
+    return _cached_loader(fetch)
 
 
 def matrix_loader(catalog):
     """matrices(name, variant) with a cache: tag vectors for 'genre', stored embeddings otherwise."""
-    cache = {}
+    return _cached_loader(lambda name, variant: genre_matrix(catalog.records) if name == "genre"
+                          else dense_matrix(catalog, name, variant))
 
-    def matrices(name, variant):
-        key = (name, variant)
-        if key not in cache:
-            cache[key] = genre_matrix(catalog.records) if name == "genre" else dense_matrix(catalog, name, variant)
-        return cache[key]
-    return matrices
+
+def user_taste(entries, mat, catalog, share=0.35, alpha=0.3):
+    """The taste model for one user's entries over one title matrix (None when nothing positive is left)."""
+    vectors = {e["anilist_id"]: mat[catalog.aid_row[e["anilist_id"]]] for e in entries}
+    return taste.build_taste(entries, vectors, catalog.episodes, share, alpha)
+
+
+def knn_title_scores(mat, V, w, k, block=20000):
+    """Per title: the weighted mean similarity to its k nearest liked franchises.
+
+    Done in blocks of titles so the titles-by-liked-franchises similarity table never has to fit
+    in memory for the whole catalog at once. The block is larger than today's catalog, so the
+    current index is scored in one piece; a different block size changes results only by rounding.
+    """
+    k = min(k, V.shape[0])
+    out = np.empty(mat.shape[0])
+    for start in range(0, mat.shape[0], block):
+        sims = mat[start:start + block] @ V.T
+        near = np.argpartition(-sims, k - 1, axis=1)[:, :k]
+        w_near = w[near]
+        out[start:start + block] = (np.take_along_axis(sims, near, axis=1) * w_near).sum(axis=1) / w_near.sum(axis=1)
+    return out
 
 
 def make_scorer(spec, catalog, matrices):
@@ -162,17 +200,11 @@ def make_scorer(spec, catalog, matrices):
 
     def liked_scores(mat, visible):
         """One score per franchise from one representation, or None when nothing positive is left."""
-        emb = {e["anilist_id"]: mat[catalog.aid_row[e["anilist_id"]]] for e in visible}
-        t = taste.build_taste(visible, emb, catalog.episodes, share, alpha)
+        t = user_taste(visible, mat, catalog, share, alpha)
         if t is None:
             return None
         if knn > 0:
-            V, w = taste.liked_vectors(t)
-            sims = mat @ V.T                                     # titles x liked franchises
-            k = min(knn, V.shape[0])
-            near = np.argpartition(-sims, k - 1, axis=1)[:, :k]  # the k most similar liked franchises
-            w_near = w[near]
-            title_scores = (np.take_along_axis(sims, near, axis=1) * w_near).sum(axis=1) / w_near.sum(axis=1)
+            title_scores = knn_title_scores(mat, *taste.liked_vectors(t), knn)
         else:
             title_scores = mat @ t.vector
         return catalog.franchise_max(title_scores)

@@ -22,6 +22,7 @@ import parsers
 import scoring
 import taste
 from build_index import MODELS, VARIANTS, to_metadata
+from common import utf8_stdout
 
 FORMAT_RANK = {"TV": 0, "MOVIE": 1, "ONA": 2, "OVA": 3}
 
@@ -89,22 +90,28 @@ def recommend(matched, catalog, matrices, spec=scoring.DEFAULT_SPEC, k=10, limit
     if scores is None:
         return None, []
 
-    hidden = taste.seen_franchises(matched)
-    planned = taste.planned_franchises(matched, hidden)
-    for fid in list(hidden):
-        hidden = hidden | (retellings or {}).get(fid, set())
+    seen = taste.seen_franchises(matched)
+    planned = taste.planned_franchises(matched, seen)
+    hidden = set(seen)
+    for fid in seen:
+        hidden |= (retellings or {}).get(fid, set())
     if hide_planned:
-        hidden = hidden | planned
-    hidden = hidden | scoring.head_franchises(catalog, skip_popular)
-    candidate = np.array([fid not in hidden and fid in starts and within_limits(starts[fid], **(limits or {}))
-                          for fid in catalog.franchise_ids.tolist()])
-    order = [i for i in np.argsort(-scores, kind="stable") if candidate[i]][:k]
+        hidden |= planned
+    hidden |= scoring.head_franchises(catalog, skip_popular)
+    limits = limits or {}
+    ids = catalog.franchise_ids.tolist()
+    order = []
+    for i in np.argsort(-scores, kind="stable"):       # best first; stop as soon as k pass the filters
+        fid = ids[i]
+        if fid not in hidden and fid in starts and within_limits(starts[fid], **limits):
+            order.append(i)
+            if len(order) == k:
+                break
 
     # The explanation uses the same vectors the score used (centered, if the spec says so).
     mat = scoring.title_matrix(spec, matrices)
     _, _, opts = scoring.parse_method(spec)
-    vectors = {e["anilist_id"]: mat[catalog.aid_row[e["anilist_id"]]] for e in matched}
-    model = taste.build_taste(matched, vectors, catalog.episodes, opts.get("share", 0.35), opts.get("alpha", 0.3))
+    model = scoring.user_taste(matched, mat, catalog, opts.get("share", 0.35), opts.get("alpha", 0.3))
 
     recs = []
     for i in order:
@@ -140,10 +147,7 @@ def show(model, recs):
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("platform", choices=["anilist", "mal"])
     ap.add_argument("username")

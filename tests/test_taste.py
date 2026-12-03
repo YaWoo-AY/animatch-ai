@@ -5,7 +5,6 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import evaluate as ev
 import recommend
 import scoring
 import taste
@@ -152,7 +151,7 @@ def small_world():
     vecs = {1: [1, 0], 2: [0, 1], 3: [0.9, 0.1], 30: [0.95, 0.05], 4: [0.1, 0.9], 5: [0.8, 0.2], 6: [0.7, 0.3]}
     catalog = scoring.Catalog(rows)
     M = np.array([vecs[r["anilist_id"]] for r in catalog.records], dtype=float)
-    G = ev.genre_matrix(catalog.records)
+    G = scoring.genre_matrix(catalog.records)
 
     def matrices(name, variant):
         return G if name == "genre" else M

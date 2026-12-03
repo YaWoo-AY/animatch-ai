@@ -18,7 +18,6 @@ Profiles are cached for 24 hours in data/cache/ (git-ignored), so repeat runs ma
 """
 import argparse
 import json
-import os
 import re
 import sys
 import time
@@ -27,6 +26,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import requests
+from common import env_value, retry_after, utf8_stdout
 
 ANILIST_URL = "https://graphql.anilist.co"
 MAL_URL = "https://api.myanimelist.net/v2"
@@ -136,13 +136,6 @@ def classify_anilist_errors(http_status, errors):
     return ApiError(message or f"AniList error (HTTP {http_status})")
 
 
-def _retry_after(response, default):
-    try:
-        return max(1, int(response.headers.get("Retry-After", default)))
-    except (TypeError, ValueError):
-        return default
-
-
 def _post_anilist(query, variables, max_retries=5):
     """POST one GraphQL query, retrying rate limits and server errors with backoff."""
     last = "no response"
@@ -155,7 +148,7 @@ def _post_anilist(query, variables, max_retries=5):
             continue
         if r.status_code == 429:
             last = "rate limited"
-            time.sleep(_retry_after(r, 5 * 2 ** attempt))
+            time.sleep(retry_after(r, 5 * 2 ** attempt))
             continue
         if r.status_code >= 500:
             last = f"HTTP {r.status_code}"
@@ -256,11 +249,7 @@ class MissingClientId(ProfileError):
 
 
 def get_mal_client_id(env_path=".env"):
-    value = os.environ.get("MAL_CLIENT_ID", "").strip()
-    if not value and Path(env_path).exists():
-        for line in Path(env_path).read_text(encoding="utf-8").splitlines():
-            if line.strip().startswith("MAL_CLIENT_ID="):
-                value = line.split("=", 1)[1].strip().strip('"').strip("'")
+    value = env_value("MAL_CLIENT_ID", env_path)
     if not value:
         raise MissingClientId("no MAL client ID. Register a free app at https://myanimelist.net/apiconfig, "
                               "then set MAL_CLIENT_ID (PowerShell: $env:MAL_CLIENT_ID=\"...\") "
@@ -293,7 +282,7 @@ def _get_mal(url, client_id, params=None, max_retries=5):
             continue
         if r.status_code == 429 or r.status_code >= 500:
             last = f"HTTP {r.status_code}"
-            time.sleep(_retry_after(r, 2 ** attempt))
+            time.sleep(retry_after(r, 2 ** attempt))
             continue
         if r.status_code == 404:
             raise UserNotFound("MyAnimeList user not found (check the spelling)")
@@ -455,10 +444,7 @@ def summarize(entries, matched, unmatched):
 
 
 def main():
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")  # titles contain accents and symbols
-    except Exception:
-        pass
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("platform", choices=["anilist", "mal", "mal-probe"])
     ap.add_argument("username")

@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import evaluate as ev
+import scoring
 import taste
 
 
@@ -28,7 +29,7 @@ def make_world(seed=0):
                 records.append({"anilist_id": aid, "mal_id": None, "franchise_id": fid, "title": f"T{aid}",
                                 "popularity": 1000 * (topic + 1) + k, "episodes": 12,
                                 "genres": [f"g{topic}"], "tags": [f"t{topic}-{k % 2}"]})
-    return ev.Catalog(records), np.vstack(vecs)
+    return scoring.Catalog(records), np.vstack(vecs)
 
 
 def entry(catalog, row, score=9.0, status="completed"):
@@ -43,7 +44,7 @@ def topic0_fan(catalog, uid="u001", n=9):
 
 
 def scorers(catalog, M, *specs):
-    return {s: ev.make_scorer(s, catalog, lambda name, variant: M) for s in specs}
+    return {s: scoring.make_scorer(s, catalog, lambda name, variant: M) for s in specs}
 
 
 # ---- ranking ----
@@ -126,12 +127,12 @@ def test_liked_franchises_need_a_rating_of_eight():
 # ---- methods ----
 
 def test_parse_method():
-    assert ev.parse_method("minilm") == ("minilm", "base", {})
-    assert ev.parse_method("bge/notitle@alpha=0.0@share=1") == ("bge", "notitle", {"alpha": 0.0, "share": 1.0})
-    assert ev.parse_method("minilm@center=1@knn=5@pop=0.5")[2] == {"center": 1.0, "knn": 5.0, "pop": 0.5}
-    assert ev.parse_method("minilm@genre=1")[2] == {"genre": 1.0}
+    assert scoring.parse_method("minilm") == ("minilm", "base", {})
+    assert scoring.parse_method("bge/notitle@alpha=0.0@share=1") == ("bge", "notitle", {"alpha": 0.0, "share": 1.0})
+    assert scoring.parse_method("minilm@center=1@knn=5@pop=0.5")[2] == {"center": 1.0, "knn": 5.0, "pop": 0.5}
+    assert scoring.parse_method("minilm@genre=1")[2] == {"genre": 1.0}
     with pytest.raises(SystemExit):
-        ev.parse_method("minilm@beta=2")
+        scoring.parse_method("minilm@beta=2")
 
 
 def test_unrated_share_of_one_means_no_cap_and_no_crash():
@@ -144,14 +145,14 @@ def test_unrated_share_of_one_means_no_cap_and_no_crash():
 
 def test_genre_matrix_has_unit_rows_and_rare_tags_weigh_more():
     recs = [{"genres": ["Common"], "tags": ["Rare"]}] + [{"genres": ["Common"], "tags": []} for _ in range(9)]
-    m = ev.genre_matrix(recs)
+    m = scoring.genre_matrix(recs)
     assert np.allclose(np.linalg.norm(m, axis=1), 1.0)
     assert m[0].max() > m[0].min() and m[0][1] > m[0][0]      # the rare tag outweighs the common genre
 
 
 def test_genre_method_runs_end_to_end():
     catalog, _ = make_world()
-    G = ev.genre_matrix(catalog.records)
+    G = scoring.genre_matrix(catalog.records)
     ranks, _ = ev.evaluate([topic0_fan(catalog)], catalog, scorers(catalog, G, "genre"), per_user=9,
                            log=lambda *_: None)
     assert np.mean(ranks["genre"]["u001"]) < 5
@@ -194,7 +195,7 @@ def test_centering_removes_the_shared_component_and_keeps_unit_rows():
     common = np.ones(3) / np.sqrt(3)
     shifted = M + 5 * common
     shifted /= np.linalg.norm(shifted, axis=1, keepdims=True)
-    c = ev.centered(shifted)
+    c = scoring.centered(shifted)
     assert np.allclose(np.linalg.norm(c, axis=1), 1.0)
     assert (shifted @ shifted.T).mean() > 0.9 and abs((c @ c.T).mean()) < 0.4
 
@@ -244,14 +245,14 @@ def test_liked_vectors_apply_the_unrated_cap():
 
 def test_head_franchises_are_the_most_popular_ones():
     catalog, _ = make_world()
-    head = ev.head_franchises(catalog, 5)
+    head = scoring.head_franchises(catalog, 5)
     assert len(head) == 5 and head <= {21, 22, 23, 24, 25, 26, 27, 28, 29, 30}   # topic 2 is the most popular
-    assert ev.head_franchises(catalog, 0) == set()
+    assert scoring.head_franchises(catalog, 0) == set()
 
 
 def test_tail_view_removes_head_franchises_from_targets_and_candidates():
     catalog, M = make_world()
-    head = ev.head_franchises(catalog, 10)
+    head = scoring.head_franchises(catalog, 10)
     # the user rated 9 franchises of topic 0 and the 3 most popular ones of topic 2
     user = ev.User("u001", [entry(catalog, 2 * k) for k in range(9)] +
                    [entry(catalog, 40 + 2 * k) for k in (9, 8, 7)])
@@ -286,9 +287,9 @@ def test_popularity_gets_no_free_wins_in_the_tail_view():
 
 def test_genre_fusion_runs_and_keeps_the_right_topic_on_top():
     catalog, M = make_world()
-    G = ev.genre_matrix(catalog.records)
+    G = scoring.genre_matrix(catalog.records)
     pick = lambda name, variant: G if name == "genre" else M
-    s = {spec: ev.make_scorer(spec, catalog, pick) for spec in ("minilm@genre=1", "minilm@genre=1000", "genre")}
+    s = {spec: scoring.make_scorer(spec, catalog, pick) for spec in ("minilm@genre=1", "minilm@genre=1000", "genre")}
     ranks, fb = ev.evaluate([topic0_fan(catalog)], catalog, s, per_user=9, log=lambda *_: None)
     # only two topic-0 franchises are ever unseen, so a method that keeps the topic right ranks them 1 or 2
     for spec in ("minilm@genre=1", "minilm@genre=1000", "genre"):
