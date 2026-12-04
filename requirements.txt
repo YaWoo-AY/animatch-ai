@@ -1,0 +1,4 @@
+# What the deployed page needs. The full pipeline (crawl, embeddings, ChromaDB, tests) is in requirements-dev.txt.
+streamlit>=1.40
+numpy>=1.26
+requests>=2.31
