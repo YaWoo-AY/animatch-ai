@@ -3,6 +3,16 @@
 A running log of what I tried, what surprised me, and what I changed.
 Newest entries go at the top. This becomes the "What failed and what I'd change" section of the README.
 
+## 2026-12-09 (Step 13): smoke test, pyproject, README visuals
+
+**What I did**
+- Added `tests/test_bundle.py`: loads the committed `app_data/` bundle and ranks a made-up list end to end, checking that no seen franchise or retelling comes back, that the deeper-cuts list and the limits hold, that every template sentence passes the checker, and that `app.py` compiles. Each hosted failure so far would have failed this test first.
+- Added `pyproject.toml` with the pytest `pythonpath` and a ruff config, and removed the `sys.path` lines from every test file.
+- Ran ruff: fixed two unused variables and one unused import, sorted imports, split two overlong lines. No behaviour change.
+- Added a results chart (`docs/results.png`, drawn by `src/plot_results.py` from `results/test2_*.json`) and a Mermaid architecture diagram to the README.
+
+**Result:** 183 tests pass; `ruff check .` is clean.
+
 ## 2026-12-04 (Step 12): clean-up and scaling pass
 
 **What I did**

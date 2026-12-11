@@ -1,8 +1,5 @@
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from build_index import build_text, to_metadata, collection_name, MODELS
+from build_index import MODELS, build_text, collection_name, to_metadata
 from search import build_where
 
 

@@ -1,0 +1,18 @@
+[project]
+name = "animatch-ai"
+version = "0.1.0"
+description = "Spoiler-free anime recommender with an honest evaluation"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+extend-exclude = ["data", "app_data", "results"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E731", "E741"]   # one-line lambdas and short loop names are used on purpose

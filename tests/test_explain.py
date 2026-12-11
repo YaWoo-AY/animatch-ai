@@ -1,13 +1,10 @@
 import json
-import sys
-from pathlib import Path
 
 import pytest
 import requests
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import explain  # noqa: E402
-from explain import Facts, check, explain_picks, item_facts, template_sentence  # noqa: E402
+import explain
+from explain import Facts, check, explain_picks, item_facts, template_sentence
 
 
 def rec(aid, fid, title, genres=(), tags=(), spoilers=(), year=2020, eps=12, pop=100):

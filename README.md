@@ -42,6 +42,28 @@ Not affiliated with AniList or MyAnimeList. A personal project, not a product.
    Both weights are sliders on the page.
 4. **Deeper cuts.** A toggle shows a second list with the most popular franchises left out.
 
+```mermaid
+flowchart LR
+    subgraph offline["Offline build, run once"]
+        A["fetch_anilist<br/>crawl top 5,000"] --> B["franchise<br/>3,013 franchises"]
+        B --> C["build_index<br/>MiniLM into ChromaDB"]
+        C --> D["export_runtime"]
+        D --> E[("app_data/<br/>committed bundle")]
+    end
+    subgraph page["Hosted page, per request"]
+        P["parsers<br/>AniList or MAL list"] --> T["taste<br/>weights from ratings"]
+        T --> S["scoring<br/>center, kNN, tags, priors"]
+        S --> R["recommend<br/>hide seen, filter, rank"]
+        R --> X["explain<br/>checked sentence"]
+        X --> APP["app.py<br/>Streamlit"]
+    end
+    E --> S
+    C -. same scoring code .-> V["evaluate<br/>held-out users"]
+```
+
+The page reads only the committed bundle, so it needs neither ChromaDB nor an embedding model.
+The evaluation runs offline through the same `scoring.py`, so the tested method is the shipped one.
+
 ## How I evaluated it
 
 A recommender cannot be judged by eye on one profile, and my first attempts showed why: the first
@@ -70,6 +92,8 @@ configuration was clearly worse than popularity on the full catalog on the third
 
 **Round 2** (third set of users): I added a community score term (my own list had shown low scored
 picks), tuned its weight on the development users and committed the choice and the rule. Recall@10:
+
+![Recall@10 with 95% intervals by method and view](docs/results.png)
 
 | View | Popularity | Community score alone | Round 1 configuration | Current (with quality term) |
 |---|---|---|---|---|
@@ -169,13 +193,17 @@ python src/build_index.py                  # embed into ChromaDB
 python src/export_runtime.py               # write app_data/ for the page
 python src/evaluate.py --methods popularity quality minilm@center=1@knn=10@genre=1@pop=0.5@qual=2
 pytest
+python src/plot_results.py                 # redraw docs/results.png (needs matplotlib)
 ```
 
 Explanations need `LLM_API_KEY` (any OpenAI compatible provider; the default is Groq's free tier).
 MyAnimeList lists need a free client ID in `MAL_CLIENT_ID` (environment or `.env`; a Streamlit
 secret when hosted). AniList needs no key. Never commit either; `.env` is git-ignored.
 
-The tests (`pytest`) need only numpy, requests and pytest, and run in CI on every push.
+The tests (`pytest`) need only numpy, requests and pytest, and run in CI on every push. They
+include a smoke test that loads the committed `app_data/` bundle and ranks a made-up list end to end,
+the same path the hosted page takes. `pyproject.toml` holds the pytest and ruff settings
+(`ruff check .`).
 
 ## Data and privacy
 

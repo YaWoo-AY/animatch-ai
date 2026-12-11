@@ -1,8 +1,5 @@
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from fetch_anilist import clean_text, clean_record
+from fetch_anilist import clean_record, clean_text
 
 
 def test_clean_text_strips_html():

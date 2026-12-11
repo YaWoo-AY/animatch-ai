@@ -1,14 +1,10 @@
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import evaluate as ev
 import scoring
 import taste
-
 
 # ---- a tiny synthetic world: 3 topics x 10 franchises x 2 titles ----
 
@@ -256,8 +252,6 @@ def test_tail_view_removes_head_franchises_from_targets_and_candidates():
     # the user rated 9 franchises of topic 0 and the 3 most popular ones of topic 2
     user = ev.User("u001", [entry(catalog, 2 * k) for k in range(9)] +
                    [entry(catalog, 40 + 2 * k) for k in (9, 8, 7)])
-    heldout_seen = []
-
     def spy(visible, rng):
         return catalog.popularity
 
@@ -318,7 +312,6 @@ def test_quality_is_the_franchise_maximum_with_unknowns_at_the_median():
 
 def test_the_qual_option_orders_by_community_score_when_large():
     import scoring
-    import taste
     rows = [{"anilist_id": i, "mal_id": None, "title": f"T{i}", "franchise_id": i, "format": "TV", "year": 2010,
              "episodes": 12, "score": sc, "popularity": 100, "genres": [], "tags": [], "cover": None}
             for i, sc in [(1, 70), (2, 50), (3, 60), (4, 90)]]

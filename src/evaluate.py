@@ -20,8 +20,8 @@ import numpy as np
 
 import parsers
 import taste
-from scoring import Catalog, head_franchises, make_scorer, matrix_loader
 from common import utf8_stdout
+from scoring import Catalog, head_franchises, make_scorer, matrix_loader
 
 USERS_DIR = Path("data/eval_users")
 RESULTS_DIR = Path("results")
@@ -205,8 +205,8 @@ def main():
     if args.save:
         RESULTS_DIR.mkdir(exist_ok=True)
         path = RESULTS_DIR / f"{args.save}.json"
-        path.write_text(json.dumps({"users": len(users), "per_user": args.per_user, "seed": args.seed, "tail": args.tail, "users_dir": args.users_dir,
-                                    "summary": summary}, indent=1))
+        path.write_text(json.dumps({"users": len(users), "per_user": args.per_user, "seed": args.seed,
+                                    "tail": args.tail, "users_dir": args.users_dir, "summary": summary}, indent=1))
         print(f"Saved {path}")
 
 

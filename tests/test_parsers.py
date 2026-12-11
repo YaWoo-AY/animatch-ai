@@ -1,15 +1,24 @@
-import os
 import json
-import sys
+import os
 import tempfile
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import parsers
-from parsers import (ApiError, PrivateList, QueryRejected, UserNotFound, cache_path, classify_anilist_errors,
-                     get_profile, load_cache, match_to_index, parse_anilist_collection, parse_mal_items,
-                     save_cache)
+from parsers import (
+    ApiError,
+    PrivateList,
+    QueryRejected,
+    UserNotFound,
+    cache_path,
+    classify_anilist_errors,
+    get_profile,
+    load_cache,
+    match_to_index,
+    parse_anilist_collection,
+    parse_mal_items,
+    save_cache,
+)
 
 
 class FakeResponse:

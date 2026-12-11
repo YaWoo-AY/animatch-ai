@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import requests
+
 from common import env_value, retry_after, utf8_stdout
 
 ANILIST_URL = "https://graphql.anilist.co"
@@ -461,7 +462,7 @@ def main():
         return
     try:
         entries = get_profile(args.platform, args.username, refresh=args.refresh)
-    except UserNotFound as e:
+    except UserNotFound:
         sys.exit(f"User not found on {args.platform}: \"{args.username}\". Check the spelling.")
     except PrivateList as e:
         sys.exit(f"Private list: {e}. Ask the user to make the list public, or use another profile.")

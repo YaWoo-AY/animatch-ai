@@ -62,6 +62,7 @@ def genre_matrix(records):
 def dense_matrix(catalog, model, variant):
     """Stored embeddings, in catalog row order (needs ChromaDB and a built index)."""
     import chromadb
+
     from build_index import CHROMA_DIR, collection_name
     col = chromadb.PersistentClient(path=CHROMA_DIR).get_collection(collection_name(model, variant))
     ids = [str(r["anilist_id"]) for r in catalog.records]
@@ -93,7 +94,8 @@ def parse_method(spec):
     for o in opts:
         key, _, val = o.partition("=")
         if key not in ("alpha", "share", "center", "knn", "pop", "genre", "qual") or not val:
-            raise SystemExit(f"Unknown option '{o}' in '{spec}'. Options: alpha, share, center, knn, pop, genre, qual (e.g. @knn=5).")
+            raise SystemExit(f"Unknown option '{o}' in '{spec}'. "
+                             "Options: alpha, share, center, knn, pop, genre, qual (e.g. @knn=5).")
         options[key] = float(val)
     name, _, variant = head.partition("/")
     return name, variant or "base", options
